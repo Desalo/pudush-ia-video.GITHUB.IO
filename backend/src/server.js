@@ -1,0 +1,32 @@
+import "dotenv/config";
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import rateLimit from "express-rate-limit";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import pg from "pg";
+import {randomUUID,createHash} from "node:crypto";
+import {z} from "zod";
+
+const app=express(),port=Number(process.env.PORT||4000),prod=process.env.NODE_ENV==="production";
+const {Pool}=pg,pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,ssl:prod?{rejectUnauthorized:false}:undefined}):null;
+app.disable("x-powered-by");app.use(helmet());app.use(cors({origin:process.env.FRONTEND_ORIGIN?.split(",")||false,credentials:true}));app.use(express.json({limit:"1mb"}));app.use(rateLimit({windowMs:900000,limit:100,standardHeaders:"draft-7",legacyHeaders:false}));
+const access=process.env.JWT_ACCESS_SECRET,refresh=process.env.JWT_REFRESH_SECRET;
+const email=z.string().email().max(254),password=z.string().min(10).max(128);
+const hash=t=>createHash("sha256").update(t).digest("hex");
+function config(){if(!pool)throw Error("DATABASE_URL non configurée");if(!access||access.length<32||!refresh||refresh.length<32)throw Error("Les deux secrets JWT doivent faire au moins 32 caractères")}
+function accessToken(u){return jwt.sign({sub:u.id,email:u.email},access,{expiresIn:"15m",issuer:"pudush-api",audience:"pudush-web"})}
+function refreshToken(id){return jwt.sign({sub:id,jti:randomUUID(),type:"refresh"},refresh,{expiresIn:"30d",issuer:"pudush-api",audience:"pudush-refresh"})}
+const cookie={httpOnly:true,secure:prod,sameSite:"lax",path:"/api/v1/auth"};
+const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
+app.get("/health",(_req,res)=>res.json({status:"ok",service:"Pudush IA Video API"}));
+app.post("/api/v1/auth/register",wrap(async(req,res)=>{config();const p=z.object({email,password}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"E-mail ou mot de passe invalide (10 caractères minimum)."});const e=p.data.email.toLowerCase(),pw=await bcrypt.hash(p.data.password,12);try{const q=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email",[e,pw]);const u=q.rows[0],rt=refreshToken(u.id);await pool.query("INSERT INTO refresh_sessions(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[u.id,hash(rt)]);res.cookie("pudush_refresh",rt,cookie).status(201).json({user:u,accessToken:accessToken(u)})}catch(err){if(err.code==="23505")return res.status(409).json({error:"Adresse e-mail déjà utilisée."});throw err}}));
+app.post("/api/v1/auth/login",wrap(async(req,res)=>{config();const p=z.object({email,password:z.string().min(1).max(128)}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Identifiants invalides."});const q=await pool.query("SELECT id,email,password_hash FROM users WHERE email=$1",[p.data.email.toLowerCase()]),u=q.rows[0];if(!u||!await bcrypt.compare(p.data.password,u.password_hash))return res.status(401).json({error:"E-mail ou mot de passe incorrect."});const rt=refreshToken(u.id);await pool.query("INSERT INTO refresh_sessions(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[u.id,hash(rt)]);res.cookie("pudush_refresh",rt,cookie).json({user:{id:u.id,email:u.email},accessToken:accessToken(u)})}));
+app.post("/api/v1/auth/refresh",wrap(async(req,res)=>{config();const old=req.headers["x-refresh-token"];if(!old)return res.status(401).json({error:"Jeton de renouvellement manquant."});let claims;try{claims=jwt.verify(old,refresh,{issuer:"pudush-api",audience:"pudush-refresh"})}catch{return res.status(401).json({error:"Session expirée."})}const client=await pool.connect();try{await client.query("BEGIN");const s=await client.query("SELECT id,user_id FROM refresh_sessions WHERE token_hash=$1 AND expires_at>NOW() FOR UPDATE",[hash(old)]);if(!s.rowCount||s.rows[0].user_id!==claims.sub){await client.query("ROLLBACK");return res.status(401).json({error:"Session révoquée."})}await client.query("DELETE FROM refresh_sessions WHERE id=$1",[s.rows[0].id]);const q=await client.query("SELECT id,email FROM users WHERE id=$1",[claims.sub]),u=q.rows[0],next=refreshToken(u.id);await client.query("INSERT INTO refresh_sessions(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[u.id,hash(next)]);await client.query("COMMIT");res.json({user:u,accessToken:accessToken(u),refreshToken:next})}catch(e){await client.query("ROLLBACK");throw e}finally{client.release()}}));
+app.post("/api/v1/auth/logout",wrap(async(req,res)=>{config();const token=req.headers["x-refresh-token"];if(token)await pool.query("DELETE FROM refresh_sessions WHERE token_hash=$1",[hash(token)]);res.status(204).end()}));
+const auth=wrap(async(req,res,next)=>{config();const token=(req.headers.authorization||"").replace(/^Bearer /,"");if(!token)return res.status(401).json({error:"Authentification requise."});try{const c=jwt.verify(token,access,{issuer:"pudush-api",audience:"pudush-web"}),q=await pool.query("SELECT id,email FROM users WHERE id=$1",[c.sub]);if(!q.rowCount)return res.status(401).json({error:"Session invalide."});req.user=q.rows[0];next()}catch{return res.status(401).json({error:"Jeton invalide ou expiré."})}});
+app.get("/api/v1/me",auth,(req,res)=>res.json({user:req.user}));
+app.post("/api/v1/generations",auth,wrap(async(req,res)=>{const p=z.object({prompt:z.string().trim().min(8).max(1800),aspectRatio:z.enum(["16:9","9:16","1:1"]),duration:z.number().int().min(1).max(30),quality:z.enum(["standard","élevée","high"]),model:z.string().max(60).optional()}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"Paramètres invalides."});if(!process.env.VIDEO_PROVIDER_URL||!process.env.VIDEO_PROVIDER_API_KEY)return res.status(503).json({error:"Fournisseur vidéo non configuré sur le serveur."});const r=await fetch(process.env.VIDEO_PROVIDER_URL,{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${process.env.VIDEO_PROVIDER_API_KEY}`},body:JSON.stringify(p.data)});const data=await r.json().catch(()=>({}));if(!r.ok)return res.status(502).json({error:"Erreur du fournisseur vidéo."});res.status(202).json({id:data.id||randomUUID(),status:"submitted"})}));
+app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.message.includes("configur")||err.message.includes("secrets")?err.message:"Erreur interne du serveur."})});
+app.listen(port,()=>console.log("Pudush API running on "+port));
