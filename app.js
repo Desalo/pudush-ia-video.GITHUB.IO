@@ -1,0 +1,14 @@
+// Set this to your deployed backend URL. Never put provider API keys in this file.
+window.PUDUSH_API_URL = window.PUDUSH_API_URL || "";
+const $=id=>document.getElementById(id);let toastTimer;
+function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3000)}
+$("year").textContent=new Date().getFullYear();
+$("prompt").addEventListener("input",e=>$("count").textContent=e.target.value.length+" / 1800");
+$("ratio").addEventListener("change",e=>{$("screen").style.aspectRatio=e.target.value.replace(":"," / ");$("format").textContent=e.target.value+" · "+(e.target.value==="9:16"?"Portrait":e.target.value==="1:1"?"Carré":"Paysage")});
+$("new").addEventListener("click",()=>$("prompt").focus());
+$("menu").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
+document.querySelectorAll(".nav").forEach(a=>a.addEventListener("click",()=>$("sidebar").classList.remove("open")));
+async function checkServer(){const base=window.PUDUSH_API_URL.replace(/\/$/,"");if(!base){$("server-state").textContent="Backend non configuré : définissez PUDUSH_API_URL dans app.js.";return} $("server-state").textContent="Vérification…";try{const r=await fetch(base+"/health");if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();$("server-state").textContent="Serveur accessible · "+data.service+" · "+data.status;toast("Serveur accessible")}catch(e){$("server-state").textContent="Serveur inaccessible : "+e.message;toast("Connexion impossible")}}
+$("check").addEventListener("click",checkServer);
+$("form").addEventListener("submit",async e=>{e.preventDefault();const prompt=$("prompt").value.trim();if(prompt.length<8)return toast("Décris ton idée avec au moins 8 caractères.");const base=window.PUDUSH_API_URL.replace(/\/$/,"");if(!base)return toast("Backend non connecté : aucune génération lancée.");const button=$("generate");button.disabled=true;button.textContent="Envoi en cours…";try{const response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});const data=await response.json();if(!response.ok)throw Error(data.error||"Erreur serveur");$("empty").hidden=true;const row=document.createElement("div");row.textContent=prompt.slice(0,100)+" — demande "+data.id;$("project-list").prepend(row);toast("Demande transmise au serveur")}catch(err){toast(err.message)}finally{button.disabled=false;button.textContent="✦　Préparer la génération　→"}});
+checkServer();
