@@ -44,7 +44,7 @@ Renseigne dans `.env` : `DATABASE_URL`, `FRONTEND_ORIGIN`, deux secrets JWT diff
 - Ajouter vérification e-mail, récupération de mot de passe, quotas/crédits, paiements et administration.
 - Ajouter stockage des jobs vidéo, traitement asynchrone, polling et webhooks.
 - Transférer et stocker les images de référence de manière sécurisée (non implémenté).
-- Ajouter une interface d'authentification frontend et relier les jetons au client API (non implémenté).
+- L'interface d'inscription/connexion est présente. Les jetons sont conservés en mémoire dans le navigateur uniquement : une reconnexion est nécessaire après rechargement. Avant production, déplacer le refresh token vers un cookie HttpOnly Secure avec protection CSRF et compléter la rotation/révocation.
 - Ajouter tests automatisés, migrations DB, monitoring et sauvegardes.
 - Ne jamais placer de clés API dans le frontend ni committer un vrai fichier .env.
 
