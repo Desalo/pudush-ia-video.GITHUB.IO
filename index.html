@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090b12">
+<meta name="description" content="Pudush IA Vidéo — studio de création vidéo par intelligence artificielle.">
+<title>Pudush IA Vidéo</title>
+<link rel="stylesheet" href="styles.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<aside class="sidebar" id="sidebar">
+<a class="brand" href="#"><span class="logo">P</span>PUDUSH <em>.AI</em></a>
+<button class="new" id="new">＋ Nouveau projet</button>
+<p class="nav-caption">ESPACE DE TRAVAIL</p>
+<a class="nav active" href="#studio">✳ Studio IA</a><a class="nav" href="#projects">▤ Mes créations</a><a class="nav" href="#settings">⚙ Paramètres</a>
+<div class="side-bottom"><span class="dot"></span><span>Mode découverte<br><small>Configuration initiale</small></span></div>
+</aside>
+<main>
+<header><button class="menu" id="menu">☰</button><span>Workspace　/　<b>Studio IA</b></span><span class="status">● Interface prête</span></header>
+<section class="hero"><small>✦　STUDIO DE CRÉATION MULTIMODÈLE</small><h1>Donnez vie à vos <i>idées.</i></h1><p>Transformez un texte ou une image en concept vidéo. Préparez votre création et choisissez votre moteur IA.</p></section>
+<section class="layout" id="studio">
+<div class="panel"><div class="heading"><span>01　<b>Votre création</b></span><small>Configurez votre vidéo</small></div>
+<form id="form">
+<label for="prompt">Décrivez votre vidéo</label><textarea id="prompt" maxlength="1800" required placeholder="Ex. : Une ville futuriste au coucher du soleil, travelling cinématographique, lumière dorée, rendu réaliste…"></textarea><div class="meta"><span>Décrivez le sujet, le mouvement et l'ambiance.</span><span id="count">0 / 1800</span></div>
+<div class="fields"><div><label for="ratio">Format vidéo</label><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select></div><div><label for="duration">Durée</label><select id="duration"><option value="5">5 secondes</option><option value="10">10 secondes</option><option value="15">15 secondes</option></select></div></div>
+<div class="fields"><div><label for="quality">Qualité</label><select id="quality"><option>Standard</option><option>Élevée</option></select></div><div><label for="model">Moteur IA</label><select id="model"><option value="auto">Automatique</option></select></div></div>
+<label class="upload">＋　Image de référence (facultative)<input id="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<button class="generate" type="submit" id="generate">✦　Préparer la génération　→</button><p class="note">La génération réelle nécessite un backend et un fournisseur vidéo configurés. Aucune clé API ne doit être saisie dans cette page.</p>
+</form></div>
+<div class="right"><div class="preview panel"><div class="heading">APERÇU <small>● STUDIO</small></div><div class="screen" id="screen"><div><span>✳</span><h2>Votre prochaine<br>histoire commence ici.</h2><p>Décrivez votre idée pour commencer.</p></div></div><div class="meta"><span>Résultat vidéo</span><span id="format">16:9 · Paysage</span></div></div>
+<div class="tip panel"><b>ⓘ　Avant votre première génération</b><p>Connectez un serveur backend et un fournisseur vidéo. Le mode découverte ne lance aucun appel payant.</p><a href="#settings">Configuration →</a></div></div>
+</section>
+<section class="section" id="projects"><div class="heading">02　<b>Activité récente</b></div><div class="empty" id="empty">▧<b>Aucun projet pour le moment</b><small>Les demandes envoyées apparaîtront ici.</small></div><div id="project-list"></div></section>
+<section class="section" id="settings"><div class="heading">03　<b>État de la connexion</b></div><div class="panel connection"><div><b>Serveur Pudush IA</b><p id="server-state">Backend non configuré.</p></div><button id="check">Vérifier</button></div></section>
+<footer>© <span id="year"></span> Pudush IA Vidéo · Conçu pour les créateurs.</footer>
+</main><div id="toast" role="status"></div>
+</body></html>
