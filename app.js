@@ -1,6 +1,10 @@
-// Set this to your deployed backend URL. Never put provider API keys in this file.
+// Set the public backend URL here. Never put provider API keys in frontend code.
 window.PUDUSH_API_URL = window.PUDUSH_API_URL || "";
-const $=id=>document.getElementById(id);let toastTimer;
+const $ = id => document.getElementById(id);
+let accessToken = null;
+let refreshToken = null;
+let toastTimer;
+function apiBase(){const value=window.PUDUSH_API_URL;return value.endsWith("/")?value.slice(0,-1):value}
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3000)}
 $("year").textContent=new Date().getFullYear();
 $("prompt").addEventListener("input",e=>$("count").textContent=e.target.value.length+" / 1800");
@@ -8,7 +12,43 @@ $("ratio").addEventListener("change",e=>{$("screen").style.aspectRatio=e.target.
 $("new").addEventListener("click",()=>$("prompt").focus());
 $("menu").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
 document.querySelectorAll(".nav").forEach(a=>a.addEventListener("click",()=>$("sidebar").classList.remove("open")));
-async function checkServer(){const base=window.PUDUSH_API_URL.replace(/\/$/,"");if(!base){$("server-state").textContent="Backend non configuré : définissez PUDUSH_API_URL dans app.js.";return} $("server-state").textContent="Vérification…";try{const r=await fetch(base+"/health");if(!r.ok)throw Error("HTTP "+r.status);const data=await r.json();$("server-state").textContent="Serveur accessible · "+data.service+" · "+data.status;toast("Serveur accessible")}catch(e){$("server-state").textContent="Serveur inaccessible : "+e.message;toast("Connexion impossible")}}
+
+async function authRequest(mode){
+ const base=apiBase();if(!base)return toast("Backend non configuré.");
+ const email=$("auth-email").value.trim(),password=$("auth-password").value;
+ if(!email||!password)return toast("Saisis ton e-mail et ton mot de passe.");
+ try{
+  const response=await fetch(base+"/api/v1/auth/"+mode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||"Authentification refusée.");
+  accessToken=data.accessToken;refreshToken=data.refreshToken;
+  $("auth-state").textContent="Connecté : "+data.user.email;$("logout").hidden=false;
+  toast(mode==="register"?"Compte créé.":"Connexion réussie.");
+ }catch(error){toast(error.message)}
+}
+$("auth-form").addEventListener("submit",event=>{event.preventDefault();authRequest("login")});
+$("register").addEventListener("click",()=>authRequest("register"));
+$("logout").addEventListener("click",async()=>{
+ const base=apiBase();try{if(base&&refreshToken)await fetch(base+"/api/v1/auth/logout",{method:"POST",headers:{"x-refresh-token":refreshToken}})}
+ finally{accessToken=null;refreshToken=null;$("auth-state").textContent="Déconnecté.";$("logout").hidden=true;toast("Déconnexion effectuée.")}
+});
+async function checkServer(){
+ const base=apiBase();if(!base){$("server-state").textContent="Backend non configuré : définis PUDUSH_API_URL dans app.js.";return}
+ $("server-state").textContent="Vérification…";
+ try{const response=await fetch(base+"/health");if(!response.ok)throw Error("HTTP "+response.status);const data=await response.json();$("server-state").textContent="Serveur accessible · "+data.service+" · "+data.status;toast("Serveur accessible")}
+ catch(error){$("server-state").textContent="Serveur inaccessible : "+error.message;toast("Connexion impossible")}
+}
 $("check").addEventListener("click",checkServer);
-$("form").addEventListener("submit",async e=>{e.preventDefault();const prompt=$("prompt").value.trim();if(prompt.length<8)return toast("Décris ton idée avec au moins 8 caractères.");const base=window.PUDUSH_API_URL.replace(/\/$/,"");if(!base)return toast("Backend non connecté : aucune génération lancée.");const button=$("generate");button.disabled=true;button.textContent="Envoi en cours…";try{const response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});const data=await response.json();if(!response.ok)throw Error(data.error||"Erreur serveur");$("empty").hidden=true;const row=document.createElement("div");row.textContent=prompt.slice(0,100)+" — demande "+data.id;$("project-list").prepend(row);toast("Demande transmise au serveur")}catch(err){toast(err.message)}finally{button.disabled=false;button.textContent="✦　Préparer la génération　→"}});
+$("form").addEventListener("submit",async event=>{
+ event.preventDefault();const prompt=$("prompt").value.trim();
+ if(prompt.length<8)return toast("Décris ton idée avec au moins 8 caractères.");
+ const base=apiBase();if(!base)return toast("Backend non connecté : aucune génération lancée.");
+ if(!accessToken)return toast("Connecte-toi avant de demander une génération.");
+ const button=$("generate");button.disabled=true;button.textContent="Envoi en cours…";
+ try{
+  const response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||"Erreur serveur.");
+  $("empty").hidden=true;const row=document.createElement("div");row.textContent=prompt.slice(0,100)+" — demande "+data.id;$("project-list").prepend(row);toast("Demande transmise au serveur.");
+ }catch(error){toast(error.message)}
+ finally{button.disabled=false;button.textContent="✦　Préparer la génération　→"}
+});
 checkServer();
