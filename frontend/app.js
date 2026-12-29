@@ -22,7 +22,7 @@ async function authRequest(mode){
   const data=await response.json();if(!response.ok)throw Error(data.error||"Authentification refusée.");
   accessToken=data.accessToken;
   $("auth-state").textContent="Connecté : "+data.user.email;$("logout").hidden=false;
-  toast(mode==="register"?"Compte créé.":"Connexion réussie.");
+  toast(mode==="register"?"Compte créé.":"Connexion réussie.");loadProjects();
  }catch(error){toast(error.message)}
 }
 $("auth-form").addEventListener("submit",event=>{event.preventDefault();authRequest("login")});
@@ -31,6 +31,21 @@ $("logout").addEventListener("click",async()=>{
  const base=apiBase();try{if(base)await fetch(base+"/api/v1/auth/logout",{method:"POST",credentials:"include"})}
  finally{accessToken=null;$("auth-state").textContent="Déconnecté.";$("logout").hidden=true;toast("Déconnexion effectuée.")}
 });
+async function loadProjects(){
+ if(!accessToken)return;
+ try{
+  const response=await fetch(apiBase()+"/api/v1/generations",{headers:{Authorization:"Bearer "+accessToken}});
+  if(!response.ok)return;
+  const data=await response.json();
+  $("project-list").replaceChildren();
+  for(const item of (data.items||[])){
+   const row=document.createElement("div");
+   row.textContent=(item.prompt||"Projet vidéo").slice(0,100)+" — "+item.status+" — "+new Date(item.created_at).toLocaleDateString("fr-FR");
+   $("project-list").append(row);
+  }
+  $("empty").hidden=(data.items||[]).length>0;
+ }catch{}
+}
 async function renewAccessToken(){const base=apiBase();if(!base)return false;const response=await fetch(base+"/api/v1/auth/refresh",{method:"POST",credentials:"include"});if(!response.ok){accessToken=null;return false}const data=await response.json();accessToken=data.accessToken;return true}
 async function checkServer(){
  const base=apiBase();if(!base){$("server-state").textContent="Backend non configuré : définis PUDUSH_API_URL dans app.js.";return}
@@ -53,4 +68,4 @@ $("form").addEventListener("submit",async event=>{
  }catch(error){toast(error.message)}
  finally{button.disabled=false;button.textContent="✦　Préparer la génération　→"}
 });
-checkServer();
+checkServer();renewAccessToken().then(ok=>{if(ok){$("auth-state").textContent="Session restaurée."; $("logout").hidden=false;loadProjects()}});
