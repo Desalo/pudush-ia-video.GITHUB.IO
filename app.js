@@ -31,7 +31,8 @@ $("logout").addEventListener("click",async()=>{
  const base=apiBase();try{if(base)await fetch(base+"/api/v1/auth/logout",{method:"POST",credentials:"include"})}
  finally{accessToken=null;$("auth-state").textContent="Déconnecté.";$("logout").hidden=true;toast("Déconnexion effectuée.")}
 });
-async function renewAccessToken(){const base=apiBase();if(!base)return false;const response=await fetch(base+"/api/v1/auth/refresh",{method:"POST",credentials:"include"});if(!response.ok){accessToken=null;return false}const data=await response.json();accessToken=data.accessToken;return true}\nasync function checkServer(){
+async function renewAccessToken(){const base=apiBase();if(!base)return false;const response=await fetch(base+"/api/v1/auth/refresh",{method:"POST",credentials:"include"});if(!response.ok){accessToken=null;return false}const data=await response.json();accessToken=data.accessToken;return true}
+async function checkServer(){
  const base=apiBase();if(!base){$("server-state").textContent="Backend non configuré : définis PUDUSH_API_URL dans app.js.";return}
  $("server-state").textContent="Vérification…";
  try{const response=await fetch(base+"/health");if(!response.ok)throw Error("HTTP "+response.status);const data=await response.json();$("server-state").textContent="Serveur accessible · "+data.service+" · "+data.status;toast("Serveur accessible")}
