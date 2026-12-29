@@ -61,12 +61,17 @@ app.get("/api/v1/generations/:id",auth,wrap(async(req,res)=>{
 }));
 app.use((err,_req,res,_next)=>{console.error(err);res.status(500).json({error:err.message.includes("configur")||err.message.includes("secrets")?err.message:"Erreur interne du serveur."})});
 async function start(){
- if(pool)await pool.query(`CREATE TABLE IF NOT EXISTS generations(
+ if(pool){
+ await pool.query("CREATE EXTENSION IF NOT EXISTS pgcrypto");
+ await pool.query(`CREATE TABLE IF NOT EXISTS users(id UUID PRIMARY KEY DEFAULT gen_random_uuid(),email VARCHAR(254) NOT NULL UNIQUE,password_hash TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS refresh_sessions(id BIGSERIAL PRIMARY KEY,user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,token_hash CHAR(64) NOT NULL UNIQUE,expires_at TIMESTAMPTZ NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ await pool.query(`CREATE TABLE IF NOT EXISTS generations(
  id UUID PRIMARY KEY,user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  prompt TEXT NOT NULL,aspect_ratio VARCHAR(8) NOT NULL,duration_seconds INTEGER NOT NULL,
  quality VARCHAR(20) NOT NULL,model VARCHAR(60) NOT NULL,status VARCHAR(20) NOT NULL DEFAULT 'queued',
  engine_job_id TEXT,output_url TEXT,error_message TEXT,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+ }
  app.listen(port,()=>console.log("Pudush API running on "+port));
 }
 start().catch(err=>{console.error("Startup failed:",err);process.exit(1)});
