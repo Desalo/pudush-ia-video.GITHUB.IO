@@ -47,6 +47,7 @@ $("form").addEventListener("submit",async event=>{
  const button=$("generate");button.disabled=true;button.textContent="Envoi en cours…";
  try{
   let response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});
+  if(response.status===401&&await renewAccessToken()){response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})})}
   const data=await response.json();if(!response.ok)throw Error(data.error||"Erreur serveur.");
   $("empty").hidden=true;const row=document.createElement("div");row.textContent=prompt.slice(0,100)+" — demande "+data.id;$("project-list").prepend(row);toast("Demande transmise au serveur.");
  }catch(error){toast(error.message)}
