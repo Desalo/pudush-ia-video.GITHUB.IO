@@ -1,62 +1,44 @@
 # Pudush IA Vidéo
 
-SaaS de création vidéo assistée par IA : interface web responsive, API Node.js indépendante et intégration de fournisseurs vidéo.
+Plateforme web francophone de préparation et de suivi de créations vidéo par IA.
 
-## État de cette première version
-- Interface responsive en français : studio, paramètres et activité locale.
-- Workflow GitHub Actions pour GitHub Pages.
-- API Express : santé, inscription, connexion, renouvellement et révocation de session.
-- PostgreSQL : utilisateurs et sessions de renouvellement.
-- Endpoint de génération protégé par authentification.
+## Architecture actuelle
+- **Frontend** : application statique responsive dans `frontend/`, servie par Render Static Site.
+- **API** : Node.js 20+ / Express dans `backend/`.
+- **Données** : PostgreSQL (comptes, sessions et historique des demandes).
+- **Moteur vidéo** : adaptateur vers un service GPU propriétaire compatible Wan 2.2. Aucun fournisseur vidéo commercial n'est requis.
 
-**La génération vidéo réelle n'est pas encore activée.** Il faut choisir un fournisseur, adapter son contrat API et renseigner ses secrets côté serveur. Sans fournisseur, l'API répond volontairement 503. Le formulaire de démonstration ne prétend pas créer une vidéo.
+## Déploiement
+### Frontend
+Render Static Site : Root Directory `frontend`, Build Command `echo 'Pudush frontend ready'`, Publish Directory `.`.
 
-## Architecture
-```
-Navigateur / GitHub Pages
-  -> Frontend statique (index.html, styles.css, app.js)
-  -> API Node.js / Express (backend/)
-  -> PostgreSQL (users, refresh_sessions)
-  -> Adaptateur fournisseur vidéo (à finaliser)
-```
+### API
+Render Web Service : Root Directory `backend`, Build Command `npm install`, Start Command `npm start`, Health Check Path `/health`.
 
-## Déploiement frontend
-Dans GitHub : Settings > Pages > Build and deployment > Source : GitHub Actions. Le workflow `.github/workflows/pages.yml` déploie le contenu du dépôt à chaque push sur main.
+Variables requises sur l'API :
+- `NODE_ENV=production`
+- `FRONTEND_ORIGIN=https://pudush-ia-video-site.onrender.com`
+- `DATABASE_URL` : URL PostgreSQL interne Render
+- `JWT_ACCESS_SECRET` et `JWT_REFRESH_SECRET` : deux secrets aléatoires distincts, au moins 32 caractères.
 
-URL Pages probable : `https://desalo.github.io/pudush-ia-video.GITHUB.IO/` (à confirmer dans Settings > Pages).
+Variables facultatives pour le moteur propriétaire :
+- `VIDEO_ENGINE_URL` : URL du serveur GPU Wan.
+- `VIDEO_ENGINE_TOKEN` : jeton d'accès privé au serveur GPU.
 
-## Backend
-Prérequis : Node.js 20+ et PostgreSQL.
+Au démarrage, l'API crée la table des générations si elle n'existe pas. Les tables utilisateurs et sessions restent définies dans `backend/db/schema.sql`.
 
-```bash
-cd backend
-cp .env.example .env
-npm install
-psql "$DATABASE_URL" -f db/schema.sql
-npm run dev
-```
+## Contrat du moteur Wan 2.2
+L'API appelle `POST /v1/generations` sur `VIDEO_ENGINE_URL`, avec un JSON contenant `id`, `prompt`, `aspect_ratio`, `duration_seconds`, `quality` et `model`. Le moteur peut répondre avec `job_id` (ou `id`), `status` et `output_url`. Les états reconnus sont `queued`, `processing`, `completed` et `failed`.
 
-Renseigne dans `.env` : `DATABASE_URL`, `FRONTEND_ORIGIN`, deux secrets JWT différents d'au moins 32 caractères aléatoires, puis les paramètres du fournisseur vidéo quand il sera choisi. Déploie le backend sur un hébergeur Node séparé de GitHub Pages.
+L'API expose :
+- `GET /health`
+- `POST /api/v1/auth/register`, `POST /api/v1/auth/login`
+- `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`
+- `GET /api/v1/me`
+- `POST /api/v1/generations`
+- `GET /api/v1/generations` et `GET /api/v1/generations/:id`
 
-## Sécurité et tâches restantes avant production
-- HTTPS et CORS limité à l'origine réelle.
-- Ajouter une stratégie CSRF adaptée au mécanisme de renouvellement de session.
-- Ajouter vérification e-mail, récupération de mot de passe, quotas/crédits, paiements et administration.
-- Ajouter stockage des jobs vidéo, traitement asynchrone, polling et webhooks.
-- Transférer et stocker les images de référence de manière sécurisée (non implémenté).
-- L'interface d'inscription/connexion est présente. Les jetons sont conservés en mémoire dans le navigateur uniquement : une reconnexion est nécessaire après rechargement. Avant production, déplacer le refresh token vers un cookie HttpOnly Secure avec protection CSRF et compléter la rotation/révocation.
-- Ajouter tests automatisés, migrations DB, monitoring et sauvegardes.
-- Ne jamais placer de clés API dans le frontend ni committer un vrai fichier .env.
+## État et limites
+Le frontend et l'API peuvent être hébergés séparément. La génération vidéo n'est pas active tant qu'un serveur GPU compatible n'est pas provisionné et configuré. Render Free n'est pas un environnement d'exécution GPU pour Wan 2.2. Les offres gratuites de base de données peuvent être temporaires ; prévoir une base durable et des sauvegardes avant toute commercialisation.
 
-## Arborescence
-```
-index.html
-styles.css
-app.js
-.github/workflows/pages.yml
-backend/
-  .env.example
-  package.json
-  db/schema.sql
-  src/server.js
-```
+Avant ouverture publique : vérifier les secrets, l'origine CORS, le schéma SQL initial (`backend/db/schema.sql`), les règles de sécurité, la gestion des quotas, le paiement, la vérification e-mail, la politique de confidentialité, les tests automatisés et le monitoring.
