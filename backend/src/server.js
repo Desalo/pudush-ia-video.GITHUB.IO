@@ -18,9 +18,9 @@ const hash=t=>createHash("sha256").update(t).digest("hex");
 function config(){if(!pool)throw Error("DATABASE_URL non configurée");if(!access||access.length<32||!refresh||refresh.length<32)throw Error("Les deux secrets JWT doivent faire au moins 32 caractères")}
 function accessToken(u){return jwt.sign({sub:u.id,email:u.email},access,{expiresIn:"15m",issuer:"pudush-api",audience:"pudush-web"})}
 function refreshToken(id){return jwt.sign({sub:id,jti:randomUUID(),type:"refresh"},refresh,{expiresIn:"30d",issuer:"pudush-api",audience:"pudush-refresh"})}
-const cookie={httpOnly:true,secure:prod,sameSite:"lax",path:"/api/v1/auth",maxAge:30*24*60*60*1000};
+const cookie={httpOnly:true,secure:prod,sameSite:prod?"none":"lax",path:"/api/v1/auth",maxAge:30*24*60*60*1000};
 function readRefreshCookie(req){const raw=req.headers.cookie||"";for(const part of raw.split(";")){const item=part.trim();if(item.startsWith("pudush_refresh="))return decodeURIComponent(item.slice("pudush_refresh=".length))}return null}
-function clearRefreshCookie(res){res.clearCookie("pudush_refresh",{httpOnly:true,secure:prod,sameSite:"lax",path:"/api/v1/auth"})}
+function clearRefreshCookie(res){res.clearCookie("pudush_refresh",{httpOnly:true,secure:prod,sameSite:prod?"none":"lax",path:"/api/v1/auth"})}
 const wrap=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next);
 app.get("/health",(_req,res)=>res.json({status:"ok",service:"Pudush IA Video API"}));
 app.post("/api/v1/auth/register",wrap(async(req,res)=>{config();const p=z.object({email,password}).safeParse(req.body);if(!p.success)return res.status(400).json({error:"E-mail ou mot de passe invalide (10 caractères minimum)."});const e=p.data.email.toLowerCase(),pw=await bcrypt.hash(p.data.password,12);try{const q=await pool.query("INSERT INTO users(email,password_hash) VALUES($1,$2) RETURNING id,email",[e,pw]);const u=q.rows[0],rt=refreshToken(u.id);await pool.query("INSERT INTO refresh_sessions(user_id,token_hash,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[u.id,hash(rt)]);res.cookie("pudush_refresh",rt,cookie).status(201).json({user:u,accessToken:accessToken(u)})}catch(err){if(err.code==="23505")return res.status(409).json({error:"Adresse e-mail déjà utilisée."});throw err}}));
