@@ -2,7 +2,7 @@
 window.PUDUSH_API_URL = window.PUDUSH_API_URL || "";
 const $ = id => document.getElementById(id);
 let accessToken = null;
-let refreshToken = null;
+
 let toastTimer;
 function apiBase(){const value=window.PUDUSH_API_URL;return value.endsWith("/")?value.slice(0,-1):value}
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),3000)}
@@ -18,9 +18,9 @@ async function authRequest(mode){
  const email=$("auth-email").value.trim(),password=$("auth-password").value;
  if(!email||!password)return toast("Saisis ton e-mail et ton mot de passe.");
  try{
-  const response=await fetch(base+"/api/v1/auth/"+mode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  const response=await fetch(base+"/api/v1/auth/"+mode,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({email,password})});
   const data=await response.json();if(!response.ok)throw Error(data.error||"Authentification refusée.");
-  accessToken=data.accessToken;refreshToken=data.refreshToken;
+  accessToken=data.accessToken;
   $("auth-state").textContent="Connecté : "+data.user.email;$("logout").hidden=false;
   toast(mode==="register"?"Compte créé.":"Connexion réussie.");
  }catch(error){toast(error.message)}
@@ -28,10 +28,10 @@ async function authRequest(mode){
 $("auth-form").addEventListener("submit",event=>{event.preventDefault();authRequest("login")});
 $("register").addEventListener("click",()=>authRequest("register"));
 $("logout").addEventListener("click",async()=>{
- const base=apiBase();try{if(base&&refreshToken)await fetch(base+"/api/v1/auth/logout",{method:"POST",headers:{"x-refresh-token":refreshToken}})}
- finally{accessToken=null;refreshToken=null;$("auth-state").textContent="Déconnecté.";$("logout").hidden=true;toast("Déconnexion effectuée.")}
+ const base=apiBase();try{if(base)await fetch(base+"/api/v1/auth/logout",{method:"POST",credentials:"include"})}
+ finally{accessToken=null;$("auth-state").textContent="Déconnecté.";$("logout").hidden=true;toast("Déconnexion effectuée.")}
 });
-async function checkServer(){
+async function renewAccessToken(){const base=apiBase();if(!base)return false;const response=await fetch(base+"/api/v1/auth/refresh",{method:"POST",credentials:"include"});if(!response.ok){accessToken=null;return false}const data=await response.json();accessToken=data.accessToken;return true}\nasync function checkServer(){
  const base=apiBase();if(!base){$("server-state").textContent="Backend non configuré : définis PUDUSH_API_URL dans app.js.";return}
  $("server-state").textContent="Vérification…";
  try{const response=await fetch(base+"/health");if(!response.ok)throw Error("HTTP "+response.status);const data=await response.json();$("server-state").textContent="Serveur accessible · "+data.service+" · "+data.status;toast("Serveur accessible")}
@@ -45,7 +45,7 @@ $("form").addEventListener("submit",async event=>{
  if(!accessToken)return toast("Connecte-toi avant de demander une génération.");
  const button=$("generate");button.disabled=true;button.textContent="Envoi en cours…";
  try{
-  const response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});
+  let response=await fetch(base+"/api/v1/generations",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+accessToken},body:JSON.stringify({prompt,aspectRatio:$("ratio").value,duration:Number($("duration").value),quality:$("quality").value.toLowerCase(),model:$("model").value})});
   const data=await response.json();if(!response.ok)throw Error(data.error||"Erreur serveur.");
   $("empty").hidden=true;const row=document.createElement("div");row.textContent=prompt.slice(0,100)+" — demande "+data.id;$("project-list").prepend(row);toast("Demande transmise au serveur.");
  }catch(error){toast(error.message)}
